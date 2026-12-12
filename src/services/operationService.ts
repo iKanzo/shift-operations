@@ -30,9 +30,14 @@ export function pause(s: ShiftState, reason: PauseReason, now: number, comment?:
   ensure(r?.status === 'running', 'Пауза возможна только во время выполнения')
   const text = cleanComment(reason, comment)
   ensure(text !== null, 'Опишите причину')
+  now = notBefore(r, now)
   const active: ActiveRecord = { ...r, status: 'paused', currentPause: { startedAt: now, reason, comment: text } }
   return addEvent({ ...s, active }, r.id, 'paused', now, `Пауза: ${text ?? reason}`)
 }
+
+// Если часы устройства перевели назад, новая метка не может быть раньше предыдущей.
+const notBefore = (r: ActiveRecord, now: number) =>
+  Math.max(now, r.status === 'paused' ? r.currentPause.startedAt : (r.pauses.at(-1)?.endedAt ?? r.startedAt))
 
 function closedPauses(r: ActiveRecord, now: number): ClosedPause[] {
   if (r.status !== 'paused') return r.pauses
@@ -43,6 +48,7 @@ function closedPauses(r: ActiveRecord, now: number): ClosedPause[] {
 export function resume(s: ShiftState, now: number): ShiftState {
   const r = s.active
   ensure(r?.status === 'paused', 'Продолжить можно только операцию на паузе')
+  now = notBefore(r, now)
   const { currentPause: _, ...rest } = r
   const active: ActiveRecord = { ...rest, status: 'running', pauses: closedPauses(r, now) }
   return addEvent({ ...s, active }, r.id, 'resumed', now, 'Работа продолжена')
@@ -52,6 +58,7 @@ export function finish(s: ShiftState, good: number, scrap: number, now: number):
   const r = s.active
   ensure(r, 'Нет активной операции')
   ensure([good, scrap].every((n) => Number.isSafeInteger(n) && n >= 0), 'Количество должно быть целым неотрицательным числом')
+  now = notBefore(r, now)
   const base = { id: r.id, operatorId: r.operatorId, operationId: r.operationId, normMinutes: r.normMinutes, startedAt: r.startedAt }
   const record: CompletedRecord = {
     ...base, status: 'completed', completedAt: now, pauses: closedPauses(r, now),
@@ -67,6 +74,7 @@ export function setDelayReason(s: ShiftState, reason: DelayReason, now: number, 
   ensure(record, 'Причина задержки не требуется')
   const text = cleanComment(reason, comment)
   ensure(text !== null, 'Опишите причину')
+  now = Math.max(now, record.completedAt)
   const completed = s.completed.map((r) => (r === record ? { ...r, delay: { reason, comment: text } } : r))
   return addEvent({ ...s, completed }, record.id, 'delay', now, `Причина задержки: ${text ?? reason}`)
 }

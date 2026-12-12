@@ -8,7 +8,7 @@ const comment = ref('')
 const valid = computed(() => reason.value !== undefined && cleanComment(reason.value, comment.value) !== null)
 </script>
 <template>
-  <div class="overlay"><div class="dialog" role="dialog" aria-modal="true">
+  <div class="overlay"><div class="dialog" tabindex="-1" role="dialog" aria-modal="true">
     <h2>{{ title }}</h2>
     <div class="choices">
       <button v-for="r in reasons" :key="r" :class="{ selected: reason === r }" @click="reason = r">{{ r }}</button>

@@ -23,13 +23,13 @@ describe('время и норматив', () => {
     expect(s.completed[0]).toMatchObject({ activeDurationMs: 20_000, pauseDurationMs: 70_000 })
     expect(pendingDelay(s)).toBeUndefined()
   })
-  it('не считает ровный норматив превышением', () => {
-    expect(pendingDelay(finish(running(), 1, 0, 60_000))).toBeUndefined()
+  it('не требует причину до 120% включительно', () => {
+    expect(pendingDelay(finish(running(), 1, 0, 72_000))).toBeUndefined()
   })
   it('требует причину при превышении', () => {
-    let s = finish(running(), 1, 0, 60_001)
+    let s = finish(running(), 1, 0, 72_001)
     expect(() => start(s, test1, 70_000, 'r2')).toThrow()
-    expect(() => setDelayReason(s, 'Другое', 70_000, '  ')).toThrow()
+    expect(() => setDelayReason(s, 'Другое', 80_000, '  ')).toThrow()
     s = setDelayReason(s, 'Проблемы с инструментом', 70_000)
     expect(pendingDelay(s)).toBeUndefined()
   })
@@ -65,6 +65,41 @@ describe('сохранение', () => {
       store.setItem(KEY, raw)
       expect(load(store).warning).toBeTruthy()
       expect(store.getItem(BACKUP_KEY)).toBe(raw)
+    }
+  })
+})
+
+describe('дополнительные проверки', () => {
+  it('завершает из паузы и не завершает повторно', () => {
+    const s = finish(pause(running(), 'Замена инструмента', 10_000), 1, 0, 90_000)
+    expect(s.completed[0]).toMatchObject({ activeDurationMs: 10_000, pauseDurationMs: 80_000 })
+    expect(() => finish(s, 1, 0, 91_000)).toThrow()
+    expect(() => pause(s, 'Замена инструмента', 91_000)).toThrow()
+  })
+  it('переживает перевод часов назад', () => {
+    const store = memory()
+    const s = finish(pause(start(ready(), test1, 50_000, 'r1'), 'Замена инструмента', 40_000), 0, 0, 1_000)
+    save(store, s)
+    expect(load(store).warning).toBeUndefined()
+  })
+  it('отклоняет небезопасное количество', () => {
+    expect(parseQuantity('9007199254740993')).toBeNull()
+  })
+  it('отклоняет испорченные поля хранилища', () => {
+    const good = finish(resume(pause(running(), 'Замена инструмента', 10), 20), 1, 0, 100)
+    const breakers: ((d: any) => void)[] = [
+      (d) => { d.operatorId = 'нет такого' }, (d) => { d.completed[0].operationId = 'x' },
+      (d) => { d.completed[0].status = 'running' }, (d) => { d.completed[0].activeDurationMs = 5 },
+      (d) => { d.completed[0].pauses[0].reason = 'x' }, (d) => { d.completed[0].pauses[0].endedAt = 1 },
+      (d) => { d.completed[0].goodQuantity = 1.5 }, (d) => { d.completed[0].delay = { reason: 'Другое' } },
+      (d) => { d.events[0].type = 'x' }, (d) => { d.events.push(d.events[0]) },
+    ]
+    for (const [i, breakIt] of breakers.entries()) {
+      const data = JSON.parse(JSON.stringify(good))
+      breakIt(data)
+      const store = memory()
+      store.setItem(KEY, JSON.stringify(data))
+      expect(load(store).warning, `случай ${i}`).toBeTruthy()
     }
   })
 })

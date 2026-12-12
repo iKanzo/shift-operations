@@ -13,7 +13,7 @@ watch(() => props.events.length, scroll, { flush: 'post' })
     <p v-if="!events.length">Событий пока нет. Начните операцию.</p>
     <ol ref="list" class="log">
       <li v-for="e in events" :key="e.id" :class="e.type">
-        <time>{{ new Date(e.timestamp).toLocaleTimeString('ru-RU') }}</time>
+        <time>{{ new Date(e.timestamp).toLocaleTimeString('ru-RU') }}<small>{{ new Date(e.timestamp).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) }}</small></time>
         <div>{{ e.description }}<small v-if="e.type !== 'started'">{{ names[e.operationRecordId] }}</small></div>
       </li>
     </ol>

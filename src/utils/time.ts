@@ -8,7 +8,10 @@ export function activeMs(r: OperationRecord, now: number): number {
   const end = r.status === 'completed' ? r.completedAt : now
   return Math.max(0, end - r.startedAt - pauseMs(r, end))
 }
-export const exceedsNorm = (ms: number, normMinutes: number) => ms > normMinutes * 60_000
+/** Порог задержки прототипа, % от норматива. Это выбранное значение, а не требование заказчика. */
+export const DELAY_THRESHOLD_PERCENT = 120
+export const delayLimitMs = (normMinutes: number) => (normMinutes * 60_000 * DELAY_THRESHOLD_PERCENT) / 100
+export const exceedsNorm = (ms: number, normMinutes: number) => ms > delayLimitMs(normMinutes)
 
 export function formatDuration(ms: number): string {
   const s = Math.floor(ms / 1000)
